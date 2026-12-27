@@ -2,7 +2,7 @@
 
 Fleet infrastructure, system configurations, and desktop environments for the `home` region, built on the reusable [**r3x framework**](../r3x) (sibling repo, consumed as a flake input) using [Den](https://github.com/denful/den) / [Dendritic](https://dendritic.oeiuwq.com) architecture, [Vic's vix](https://github.com/vic/vix), and deep hardware-backed secret management powered by [Vaultix](https://github.com/milieuim/vaultix).
 
-This configuration manages multi-region baremetal machines, Incus virtual machines, and LXC development containers with zero-trust secret orchestration, hardware YubiKey Age encryption, offline per-host secret caching, and modular recipes. All reusable framework code (aspects, templates) lives in [../r3x](../r3x); this repo contains only project-specific data and glue.
+This configuration manages multi-region baremetal machines, Incus virtual machines, and LXC development containers with zero-trust secret orchestration, hardware YubiKey Age encryption, offline per-host secret caching, and modular recipes. All reusable framework code (aspects, templates) lives in [../r3x](https://github.com/jochumdev/r3x); this repo contains only project-specific data and glue.
 
 > [!WARNING]
 > **AI-Assisted Codebase**: This repository and its configurations are heavily written, refactored, and maintained using AI coding tools. Review configurations, Nix modules, and scripts carefully before adapting or applying them to your own infrastructure.
@@ -75,6 +75,7 @@ Host declarations live under `region/hosts/<host>/` (this repo is a single regio
 
 2. **Host Settings (`region/hosts/<host>/settings.json`)**:
    Overrides template, disk devices, or user lists per machine:
+
    ```json
    {
      "template": "desktop",
@@ -89,23 +90,23 @@ Host declarations live under `region/hosts/<host>/` (this repo is a single regio
 
 ### Available Host Templates
 
-| Template                                                     | Role                  | Notes                                                               |
-| ------------------------------------------------------------ | --------------------- | ------------------------------------------------------------------- |
-| `desktop`                                                    | Baremetal workstation | Btrfs, COSMIC Desktop, Niri, PipeWire, NixOS facter, YubiKey, Incus |
-| `desktop-vm`                                                 | Incus VM Desktop      | Virtualized desktop with graphical support and system tools         |
-| `devcontainer`                                               | Incus LXC Container   | Fast, lightweight container with developer tools and SSH            |
+| Template                                                            | Role                  | Notes                                                               |
+| ------------------------------------------------------------------- | --------------------- | ------------------------------------------------------------------- |
+| `desktop`                                                           | Baremetal workstation | Btrfs, COSMIC Desktop, Niri, PipeWire, NixOS facter, YubiKey, Incus |
+| `desktop-vm`                                                        | Incus VM Desktop      | Virtualized desktop with graphical support and system tools         |
+| `devcontainer`                                                      | Incus LXC Container   | Fast, lightweight container with developer tools and SSH            |
 | [`garmcontainer`](../r3x/modules/templates/garmcontainer/README.md) | Incus LXC Container   | GARM runner manager driving Incus runners on a remote host          |
-| `live`                                                       | Installation ISO      | Bootable installer with ZFS, facter, and hardware detection         |
+| `live`                                                              | Installation ISO      | Bootable installer with ZFS, facter, and hardware detection         |
 
 ### Current Hosts
 
-| Target      | Host       | Template        | Platform     | Users            |
-| ----------- | ---------- | --------------- | ------------ | ---------------- |
-| `w2020`     | `w2020`    | `desktop`       | x86_64-linux | `r3j0`           |
-| `w2020-vm`  | `w2020-vm` | `desktop-vm`    | x86_64-linux | `r3j0`           |
-| `dev01`     | `dev01`    | `devcontainer`  | x86_64-linux | `r3j0`, `r3j0-2` |
-| `garm01`    | `garm01`   | `garmcontainer` | x86_64-linux | `r3j0`, `r3j0-2` |
-| `live`      | `live`     | `live`          | x86_64-linux | `nixos`          |
+| Target     | Host       | Template        | Platform     | Users            |
+| ---------- | ---------- | --------------- | ------------ | ---------------- |
+| `w2020`    | `w2020`    | `desktop`       | x86_64-linux | `r3j0`           |
+| `w2020-vm` | `w2020-vm` | `desktop-vm`    | x86_64-linux | `r3j0`           |
+| `dev01`    | `dev01`    | `devcontainer`  | x86_64-linux | `r3j0`, `r3j0-2` |
+| `garm01`   | `garm01`   | `garmcontainer` | x86_64-linux | `r3j0`, `r3j0-2` |
+| `live`     | `live`     | `live`          | x86_64-linux | `nixos`          |
 
 ---
 
@@ -312,24 +313,31 @@ flowchart TD
 ### Core Architecture & Advantages
 
 #### 1. Hardware YubiKey Enforcement (`age-plugin-yubikey`)
+
 Every identity file in `region/identities/` (e.g. `r3j0-1.txt`, `r3j0-2.txt`) references a physical YubiKey slot. When editing secrets or re-encrypting caches, `vaultix-edit` and `vaultix-renc` automatically query `ykman list` to detect which physical YubiKey is connected and immediately select the matching identity. Plaintext private keys are never stored on any developer or CI workstation.
 
 #### 2. Declarative Manifest Compiler (`vaultix-manifest`)
+
 Defined in the r3x framework ([`packages/vaultix/manifest.nix`](../r3x/packages/vaultix/manifest.nix)), `vaultix-manifest` evaluates the full NixOS configuration tree. It derives a consolidated `vaultix-manifest.json` containing:
+
 - All non-ISO nodes with `vaultix.enable = true`
 - Individual host secret subscriptions and relative file paths
 - Secret profiles defining placeholder paths and early-boot requirements
 - Regional identities and recipient public keys
 
 #### 3. Air-Gapped / Decoupled Host Activation
+
 Traditional secret managers often require forwarding the admin's agent or keeping decryption keys accessible over the network. With Vaultix's caching model:
+
 - The administrator compiles the cache ahead of time via `vaultix-renc`.
 - Secrets in `region/secrets/cache/<host>/` are encrypted strictly to that specific host's `ssh_host_ed25519_key.pub`.
 - The target machine decrypts its own secrets locally at boot via `/persist/etc/ssh/ssh_host_ed25519_key`.
 - Deployments, reboots, and automated rebuilds happen seamlessly even if the administrator is offline or the YubiKey is unplugged.
 
 #### 4. Race-Free User Provisioning via Userborn
+
 NixOS uses `services.userborn` to declaratively provision users and groups. Vaultix integrates natively via `beforeUserborn`:
+
 ```nix
 users.users."r3j0".hashedPasswordFile = config.vaultix.secrets.shadow_r3j0.path;
 
@@ -340,6 +348,7 @@ vaultix = {
   beforeUserborn = [ "shadow_r3j0" ];
 };
 ```
+
 `systemd.services.vaultix-activate` runs before `userborn.service`, ensuring `/run/vaultix-for-user/shadow_r3j0` is decrypted into a RAM disk before the OS creates or verifies user accounts.
 
 ---
@@ -349,6 +358,7 @@ vaultix = {
 The vaultix wrapper suite is provided by the [r3x framework](../r3x) as `inputs.r3x.lib.mkVaultixTools` and wired into this repo's package set in `modules/flake/packages.nix`. It provides effortless secret editing, batch re-encryption, and key rotation:
 
 #### `vaultix-edit` — Smart Secret Editor
+
 Interactive secret editor with automatic hardware detection and cache re-encryption:
 
 ```bash
@@ -361,10 +371,12 @@ echo "my-secret-password" | vaultix-edit region/users/r3j0/secrets/shadow.age
 # Edit without immediately triggering cache re-encryption
 vaultix-edit <file> --no-renc
 ```
+
 - **Auto-Detection**: Resolves bare file names under `region/` or prompts interactively via `fzf` when omitted.
 - **Auto-Renc**: When a secret file is modified, `vaultix-edit` detects content changes and automatically re-encrypts the caches for all hosts consuming that secret.
 
 #### `vaultix-renc` — Batch Cache Re-encryptor
+
 Re-encrypts all cached secrets for all hosts:
 
 ```bash
@@ -376,6 +388,7 @@ vaultix-renc shadow.age
 ```
 
 #### `just rotate-ssh` — Automated Host Key Rotation
+
 Rotates host SSH keys, updates Age recipients, and re-encrypts the Vaultix cache in one command:
 
 ```bash
@@ -385,6 +398,7 @@ just rotate-ssh dev01
 # Rotate only ed25519 host key
 just rotate-ssh dev01 ed25519
 ```
+
 1. Generates fresh host private and public keys.
 2. Encrypts the private keys into `ssh_host_<type>_key.age` via `vaultix-edit`.
 3. Runs `vaultix-renc` to rebuild the host cache with the new keys.
