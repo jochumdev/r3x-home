@@ -44,9 +44,27 @@
     ];
 
     homeManager =
-      { pkgs, ... }:
       {
-        systemd.user.services.attic-watch-store = {
+        pkgs,
+        lib,
+        osConfig ? null,
+        ...
+      }:
+      let
+        # Hosts that configure the attic client themselves (e.g.
+        # region/hosts/w2020, with an authenticated token delivered via
+        # vaultix) ship their own watch-store service; detect them by the
+        # presence of the host's attic token secret so exactly one watcher
+        # runs. (Reading config.xdg.configFile here would recurse.)
+        hasOwnAtticSetup =
+          osConfig != null
+          && (osConfig.vaultix or { }) ? secrets
+          && (osConfig.vaultix.secrets or { }) ? attic_token_r3j0;
+      in
+      {
+        # Hand-rolled watcher for desktop hosts without their own attic
+        # client config.
+        systemd.user.services.attic-watch-store = lib.mkIf (!hasOwnAtticSetup) {
           Unit = {
             Description = "Attic Nix Store Watcher (prod)";
             After = [ "network-online.target" ];
