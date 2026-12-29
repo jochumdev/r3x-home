@@ -1,8 +1,8 @@
 # r3x-home - René Jochum's NixOS Environment (home project)
 
-Fleet infrastructure, system configurations, and desktop environments for the `home` region, built on the reusable [**r3x framework**](../r3x) (sibling repo, consumed as a flake input) using [Den](https://github.com/denful/den) / [Dendritic](https://dendritic.oeiuwq.com) architecture, [Vic's vix](https://github.com/vic/vix), and deep hardware-backed secret management powered by [Vaultix](https://github.com/milieuim/vaultix).
+Fleet infrastructure, system configurations, and desktop environments for the `home` region, built on the reusable [**r3x framework**](https://github.com/jochumdev/r3x) (sibling repo, consumed as a flake input) using [Den](https://github.com/denful/den) / [Dendritic](https://dendritic.oeiuwq.com) architecture, [Vic's vix](https://github.com/vic/vix), and deep hardware-backed secret management powered by [Vaultix](https://github.com/milieuim/vaultix).
 
-This configuration manages multi-region baremetal machines, Incus virtual machines, and LXC development containers with zero-trust secret orchestration, hardware YubiKey Age encryption, offline per-host secret caching, and modular recipes. All reusable framework code (aspects, templates) lives in [../r3x](https://github.com/jochumdev/r3x); this repo contains only project-specific data and glue.
+This configuration manages baremetal machines, Incus virtual machines, and LXC development containers with zero-trust secret orchestration, hardware YubiKey Age encryption, offline per-host secret caching, and modular recipes. All reusable framework code (aspects, templates) lives in [r3x](https://github.com/jochumdev/r3x); this repo contains only project-specific data and glue.
 
 > [!WARNING]
 > **AI-Assisted Codebase**: This repository and its configurations are heavily written, refactored, and maintained using AI coding tools. Review configurations, Nix modules, and scripts carefully before adapting or applying them to your own infrastructure.
@@ -15,7 +15,7 @@ This configuration manages multi-region baremetal machines, Incus virtual machin
 - **Hardware-Enforced Secret Management via [Vaultix](https://github.com/milieuim/vaultix)**: Zero-trust secret lifecycle combining physical YubiKey Age identities (`age-plugin-yubikey`), declarative manifest compilation, pre-computed offline host secret caching, and race-free early-boot Userborn password provisioning.
 - **Unflaked Inputs**: Dependencies are declared with [`flake-file.inputs`](https://github.com/vic/flake-file), pinned via [npins](https://github.com/andir/npins), and loaded at evaluation time using [with-inputs](https://github.com/vic/with-inputs) and [flake-parts](https://github.com/hercules-ci/flake-parts).
 - **Two Den Namespaces**:
-  - `r3x`: Reusable infrastructure aspects, roles, desktop environments (COSMIC, Niri), disk partitioning schemes (Btrfs, Impermanence), security, services, and host templates — **imported from the [r3x framework repo](../r3x)** via `(inputs.den.namespace "r3x" [ inputs.r3x ])` (see `modules/den.nix`).
+  - `r3x`: Reusable infrastructure aspects, roles, desktop environments (COSMIC, Niri), disk partitioning schemes (Btrfs), security, services, and host templates — **imported from the [r3x framework repo](https://github.com/jochumdev/r3x)** via `(inputs.den.namespace "r3x" [ inputs.r3x ])` (see `modules/den.nix`).
   - `users`: User configurations, dotfiles, desktop settings, applications, and home-manager integration (e.g. [`modules/users/r3j0`](modules/users/r3j0)).
 
 ### Framework consumption (r3x input)
@@ -23,9 +23,9 @@ This configuration manages multi-region baremetal machines, Incus virtual machin
 The framework is wired in `follows.nix` + `npins`:
 
 - **Impure mode** (`just build/switch/...`, `--file .`): `follows.nix` points `inputs.r3x` at the **live sibling checkout** `../r3x` — framework edits are picked up immediately.
-- **Pure flake mode** (`.#` refs, e.g. `just deploy`): `inputs.r3x` comes from the **npins git pin** of `file:///home/r3j0/projects/nixos/r3x`. After committing changes in `../r3x`, run `npins update r3x` here to refresh the pin.
+- **Pure flake mode** (`.#` refs, e.g. `just deploy`): `inputs.r3x` comes from the **npins GitHub pin** (`jochumdev/r3x`). After pushing changes to `r3x`, run `npins update r3x` here to refresh the pin.
 
-Project glue that must stay in sync with the framework contract lives in `modules/hosts.nix` (host discovery, `settings.hostDir`, `vaultix.settings.flake` wiring) — see the [r3x framework README](../r3x/README.md#project-glue-contract) for the contract.
+Project glue that must stay in sync with the framework contract lives in `modules/hosts.nix` (host discovery, `settings.hostDir`, `vaultix.settings.flake` wiring) — see the [r3x framework README](https://github.com/jochumdev/r3x#project-glue-contract) for the contract.
 
 ---
 
@@ -80,7 +80,11 @@ Host declarations live under `region/hosts/<host>/` (this repo is a single regio
    {
      "template": "desktop",
      "disk": "/dev/nvme0n1",
-     "users": ["r3j0"]
+     "users": {
+       "r3j0": {
+         "groups": ["wheel", "networkmanager"]
+       }
+     }
    }
    ```
 
@@ -95,7 +99,7 @@ Host declarations live under `region/hosts/<host>/` (this repo is a single regio
 | `desktop`                                                           | Baremetal workstation | Btrfs, COSMIC Desktop, Niri, PipeWire, NixOS facter, YubiKey, Incus |
 | `desktop-vm`                                                        | Incus VM Desktop      | Virtualized desktop with graphical support and system tools         |
 | `devcontainer`                                                      | Incus LXC Container   | Fast, lightweight container with developer tools and SSH            |
-| [`garmcontainer`](../r3x/modules/templates/garmcontainer/README.md) | Incus LXC Container   | GARM runner manager driving Incus runners on a remote host          |
+| [`garmcontainer`](https://github.com/jochumdev/r3x/blob/main/modules/templates/garmcontainer/README.md) | Incus LXC Container   | GARM runner manager driving Incus runners on a remote host          |
 | `live`                                                              | Installation ISO      | Bootable installer with ZFS, facter, and hardware detection         |
 
 ### Current Hosts
@@ -136,7 +140,7 @@ Hardware security keys (YubiKeys) serve two core functions in this environment:
 
 ### Sudo Authentication (Local vs. SSH)
 
-The PAM configuration in [`modules/r3x/yubikey.nix`](../r3x/modules/r3x/yubikey.nix) implements context-aware privilege escalation:
+The PAM configuration in [`modules/r3x/yubikey.nix`](https://github.com/jochumdev/r3x/blob/main/modules/r3x/yubikey.nix) implements context-aware privilege escalation:
 
 ```mermaid
 flowchart TD
@@ -160,7 +164,7 @@ flowchart TD
 
 ### Session Auto-Lock on YubiKey Removal
 
-A custom udev rule in [`modules/r3x/yubikey.nix`](../r3x/modules/r3x/yubikey.nix) monitors the USB bus for YubiKey disconnect events:
+A custom udev rule in [`modules/r3x/yubikey.nix`](https://github.com/jochumdev/r3x/blob/main/modules/r3x/yubikey.nix) monitors the USB bus for YubiKey disconnect events:
 
 ```udev
 ACTION=="remove", ENV{ID_BUS}=="usb", ENV{ID_VENDOR_ID}=="1050", RUN+="loginctl lock-sessions"
@@ -172,7 +176,7 @@ Unplugging your YubiKey immediately triggers `loginctl lock-sessions`, securing 
 
 YubiKey U2F authentication is enabled with `sufficient` control across all authentication entry points:
 
-- **COSMIC Greeter**: Graphical login screen accepts YubiKey touch (configured in [`modules/r3x/services/cosmic-greeter.nix`](../r3x/modules/r3x/services/cosmic-greeter.nix)).
+- **COSMIC Greeter**: Graphical login screen accepts YubiKey touch (configured in [`modules/r3x/services/cosmic-greeter.nix`](https://github.com/jochumdev/r3x/blob/main/modules/r3x/services/cosmic-greeter.nix)).
 - **Console Login**: TTY login accepts key touch.
 - **Polkit-1**: Graphical privilege escalation dialogs prompt for YubiKey touch.
 - **Swaylock**: Lock screen unlock via touch.
@@ -318,7 +322,7 @@ Every identity file in `region/identities/` (e.g. `r3j0-1.txt`, `r3j0-2.txt`) re
 
 #### 2. Declarative Manifest Compiler (`vaultix-manifest`)
 
-Defined in the r3x framework ([`packages/vaultix/manifest.nix`](../r3x/packages/vaultix/manifest.nix)), `vaultix-manifest` evaluates the full NixOS configuration tree. It derives a consolidated `vaultix-manifest.json` containing:
+Defined in the r3x framework ([`packages/vaultix/manifest.nix`](https://github.com/jochumdev/r3x/blob/main/packages/vaultix/manifest.nix)), `vaultix-manifest` evaluates the full NixOS configuration tree. It derives a consolidated `vaultix-manifest.json` containing:
 
 - All non-ISO nodes with `vaultix.enable = true`
 - Individual host secret subscriptions and relative file paths
@@ -355,7 +359,7 @@ vaultix = {
 
 ### Vaultix Tooling Suite
 
-The vaultix wrapper suite is provided by the [r3x framework](../r3x) as `inputs.r3x.lib.mkVaultixTools` and wired into this repo's package set in `modules/flake/packages.nix`. It provides effortless secret editing, batch re-encryption, and key rotation:
+The vaultix wrapper suite is provided by the [r3x framework](https://github.com/jochumdev/r3x) as `inputs.r3x.lib.mkVaultixTools` and wired into this repo's package set in `modules/flake/packages.nix`. It provides effortless secret editing, batch re-encryption, and key rotation:
 
 #### `vaultix-edit` — Smart Secret Editor
 
@@ -429,7 +433,7 @@ just reboot [host]
 just hm [user] [host]
 
 # Format disk with Disko and install system from scratch
-just local-install [host] [region]
+just local-install [host]
 ```
 
 ### Remote Deployments & Infrastructure
@@ -442,10 +446,10 @@ just deploy <host> [remote]
 just deploy-switch <host> [target-ssh-host] [args...]
 
 # Rotate host SSH keys (ed25519, rsa, or all) and update Vaultix cache
-just rotate-ssh <region> <host> [all|ed25519|rsa]
+just rotate-ssh <host> [all|ed25519|rsa]
 
 # Destroy remote instance and delete persistent storage volume
-just destroy-host <region> <host> [remote]
+just destroy-host <host> [remote]
 ```
 
 ### U2F / YubiKey Authentication
